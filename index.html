@@ -29,15 +29,6 @@
         .safe-area-bottom { padding-bottom: env(safe-area-inset-bottom); }
         .safe-area-top { padding-top: env(safe-area-inset-top); }
 
-        .gauge-container {
-            position: relative;
-            width: 100%;
-            aspect-ratio: 1;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
         .glass-panel {
             background: var(--glass);
             backdrop-filter: blur(10px);
@@ -91,11 +82,11 @@
     <!-- Splash / Permissions Overlay -->
     <div id="overlay" class="fixed inset-0 z-[1000] bg-black flex flex-col items-center justify-center p-8 text-center">
         <h1 class="text-3xl font-bold mb-4 text-orange-500">MINI DIRT DEVIL</h1>
-        <p class="mb-8 text-gray-400">Calibration and sensor access required for off-road telemetry.</p>
+        <p class="mb-8 text-gray-400">Location and sensor access required for off-road telemetry.</p>
         <button onclick="initApp()" class="bg-orange-600 hover:bg-orange-500 text-white font-bold py-4 px-10 rounded-full text-xl shadow-lg active:scale-95 transition-transform">
             START SENSORS
         </button>
-        <p class="mt-4 text-xs text-gray-500 italic">Accept microphone and motion permissions for RPM and Pitch/Roll tracking.</p>
+        <p class="mt-4 text-xs text-gray-500 italic">Accept location and motion permissions for telemetry tracking.</p>
     </div>
 
     <!-- Header -->
@@ -114,28 +105,40 @@
     <main id="content" class="flex-1 overflow-hidden relative">
         
         <!-- DASHBOARD VIEW -->
-        <div id="view-dashboard" class="h-full w-full p-4 flex flex-col md:flex-row gap-4">
-            <!-- RPM Gauge -->
-            <div class="flex-1 glass-panel p-4 flex flex-col items-center justify-center relative overflow-hidden">
-                <span class="absolute top-4 left-4 text-xs font-bold text-gray-500 uppercase">Tachometer</span>
-                <svg viewBox="0 0 200 200" class="w-full max-w-[280px]">
-                    <circle cx="100" cy="100" r="90" fill="none" stroke="#222" stroke-width="10" stroke-dasharray="282 282" stroke-dashoffset="0" transform="rotate(135 100 100)"/>
-                    <circle id="rpm-progress" cx="100" cy="100" r="90" fill="none" stroke="var(--brand-orange)" stroke-width="10" stroke-dasharray="0 565" transform="rotate(135 100 100)"/>
-                    <text x="100" y="110" text-anchor="middle" font-size="24" fill="white" font-weight="bold" id="rpm-text">0</text>
-                    <text x="100" y="130" text-anchor="middle" font-size="8" fill="#666">RPM x1000</text>
-                </svg>
+        <div id="view-dashboard" class="h-full w-full p-4 flex flex-col gap-4">
+            <!-- Mini Map (Replaces Tachometer) -->
+            <div class="glass-panel relative overflow-hidden" style="flex: 1.5;">
+                 <span class="absolute top-4 left-4 text-xs font-bold text-gray-400 bg-black/50 px-2 py-1 rounded z-[1001] uppercase">Live Position</span>
+                 <div id="mini-map-container" class="w-full h-full rounded-2xl bg-[#111]"></div>
             </div>
 
             <!-- SPEED Gauge -->
-            <div class="flex-1 glass-panel p-4 flex flex-col items-center justify-center relative overflow-hidden">
+            <div class="glass-panel p-4 flex flex-col items-center justify-center relative overflow-hidden" style="flex: 1;">
                 <span class="absolute top-4 left-4 text-xs font-bold text-gray-500 uppercase">Speedometer</span>
-                <div class="text-7xl font-black italic smooth-value" id="speed-text">0</div>
-                <div class="text-gray-500 font-bold" id="unit-text">KM/H</div>
+                
+                <svg viewBox="0 0 200 130" class="w-full max-w-[280px] absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-[45%]">
+                    <!-- Base Track (0-70mph) -->
+                    <path d="M 20 110 A 80 80 0 0 1 180 110" fill="none" stroke="#222" stroke-width="12" stroke-linecap="round"/>
+                    
+                    <!-- Redline Track (50-70mph) 
+                         Math: Length of 180deg arc w/ radius 80 = 251.32.
+                         At 50/70 proportion, the redline gap is 179.5 and redline arc is 71.8 
+                    -->
+                    <path d="M 20 110 A 80 80 0 0 1 180 110" fill="none" stroke="#ff3b30" stroke-width="12" stroke-linecap="round" stroke-dasharray="0 179.5 71.8 500"/>
+                    
+                    <!-- Active Progress -->
+                    <path id="speed-progress" d="M 20 110 A 80 80 0 0 1 180 110" fill="none" stroke="var(--brand-orange)" stroke-width="12" stroke-linecap="round" stroke-dasharray="251.32 500" stroke-dashoffset="251.32"/>
+                </svg>
+
+                <div class="z-10 flex flex-col items-center mt-8">
+                    <div class="text-6xl font-black italic smooth-value drop-shadow-md" id="speed-text">0</div>
+                    <div class="text-gray-400 font-bold tracking-widest text-sm" id="unit-text">MPH</div>
+                </div>
                 
                 <!-- Small Pitch/Roll Overlay -->
-                <div class="absolute bottom-4 right-4 w-20 h-20 bg-black/40 rounded-full flex items-center justify-center overflow-hidden border border-white/5">
+                <div id="gyro-container" class="absolute bottom-4 right-4 w-14 h-14 bg-black/40 rounded-full flex items-center justify-center overflow-hidden border border-white/5">
                    <div id="bike-icon" class="pitch-roll-bike">
-                       <svg width="40" height="40" viewBox="0 0 24 24" fill="white">
+                       <svg width="28" height="28" viewBox="0 0 24 24" fill="white">
                            <path d="M19.5 13c-2.48 0-4.5 2.02-4.5 4.5s2.02 4.5 4.5 4.5 4.5-2.02 4.5-4.5-2.02-4.5-4.5-4.5zm0 7.5c-1.65 0-3-1.35-3-3s1.35-3 3-3 3 1.35 3 3-1.35 3-3 3zM15 10.1c.42.06.82.1 1.22.12l.98-3.02L12.55 3l-2.02 3.03C11.5 6.01 12.5 6.75 13.12 7.8L15 10.1zM4.5 13c-2.48 0-4.5 2.02-4.5 4.5s2.02 4.5 4.5 4.5 4.5-2.02 4.5-4.5-2.02-4.5-4.5-4.5zm0 7.5c-1.65 0-3-1.35-3-3s1.35-3 3-3 3 1.35 3 3-1.35 3-3 3zM22 9h-4.8l-1.3-4.2c-.2-.6-.8-1-1.5-1h-4.8c-.7 0-1.3.4-1.5 1L6.8 9H2v2h2.2l.6 1.8c.2.6.8 1 1.5 1h6.9c.7 0 1.3-.4 1.5-1l.6-1.8H22V9z"/>
                        </svg>
                    </div>
@@ -147,11 +150,23 @@
         <div id="view-map" class="h-full w-full hidden relative">
             <div id="map-container"></div>
             
-            <!-- Map HUD -->
-            <div class="absolute top-4 left-1/2 -translate-x-1/2 flex gap-2 z-[1001]">
-                <div class="bg-black/80 backdrop-blur px-4 py-2 rounded-full border border-white/10 text-xs font-mono shadow-xl">
-                    <span class="text-orange-500">LAT:</span> <span id="map-lat">--</span> 
-                    <span class="text-orange-500 ml-2">LON:</span> <span id="map-lon">--</span>
+            <!-- Map HUD Location Coordinates -->
+            <div class="absolute top-4 left-4 flex gap-2 z-[1001]">
+                <div class="bg-black/80 backdrop-blur px-3 py-1.5 rounded-lg border border-white/10 text-xs font-mono shadow-xl">
+                    <span class="text-orange-500">LAT:</span> <span id="map-lat">--</span><br>
+                    <span class="text-orange-500">LON:</span> <span id="map-lon">--</span>
+                </div>
+            </div>
+
+            <!-- Map HUD Altitude & Distance -->
+            <div class="absolute top-4 right-4 flex flex-col gap-2 z-[1001] items-end">
+                <div class="bg-black/80 backdrop-blur px-3 py-1.5 rounded-lg border border-white/10 text-[10px] font-mono shadow-xl text-right min-w-[70px]">
+                    <div class="text-gray-400">ALTITUDE</div>
+                    <div class="text-orange-500 font-bold text-sm"><span id="map-alt">0</span> <span id="map-alt-unit">FT</span></div>
+                </div>
+                <div class="bg-black/80 backdrop-blur px-3 py-1.5 rounded-lg border border-white/10 text-[10px] font-mono shadow-xl text-right min-w-[70px]">
+                    <div class="text-gray-400">DISTANCE</div>
+                    <div class="text-orange-500 font-bold text-sm"><span id="map-dist">0.00</span> <span id="map-dist-unit">MI</span></div>
                 </div>
             </div>
 
@@ -172,32 +187,26 @@
         <!-- SETTINGS VIEW -->
         <div id="view-settings" class="h-full w-full hidden overflow-y-auto p-4 space-y-6 pb-20">
             <section class="space-y-4">
-                <h3 class="text-sm font-bold text-orange-500 uppercase tracking-widest">Tachometer Calibration</h3>
-                <div class="glass-panel p-4">
-                    <p class="text-xs text-gray-400 mb-3">Sync engine noise to RPM. Hold engine at steady speed then tap 'Calibrate'.</p>
-                    <div class="flex items-center gap-4">
-                        <input type="number" id="calib-rpm" placeholder="e.g. 2500" class="bg-black border border-white/20 p-2 rounded flex-1">
-                        <button onclick="performCalibration(event)" class="bg-orange-600 px-4 py-2 rounded font-bold">CALIBRATE</button>
-                    </div>
-                </div>
-            </section>
-
-            <section class="space-y-4">
-                <h3 class="text-sm font-bold text-orange-500 uppercase tracking-widest">Units & Limits</h3>
+                <h3 class="text-sm font-bold text-orange-500 uppercase tracking-widest">Dashboard Preferences</h3>
+                
                 <div class="glass-panel p-4 flex justify-between items-center">
-                    <span>Measurement System</span>
-                    <select id="setting-units" class="bg-black border border-white/20 p-1 rounded">
-                        <option value="metric">Metric (km/h)</option>
-                        <option value="imperial">Imperial (mph)</option>
+                    <span class="text-sm">Measurement System</span>
+                    <select id="setting-units" onchange="toggleUnits(this.value)" class="bg-black border border-white/20 p-2 rounded text-sm outline-none">
+                        <option value="imperial" selected>Imperial (mph, ft, mi)</option>
+                        <option value="metric">Metric (km/h, m, km)</option>
                     </select>
                 </div>
+
                 <div class="glass-panel p-4 flex justify-between items-center">
-                    <span>Redline RPM</span>
-                    <input type="number" id="setting-redline" value="9500" class="bg-black border border-white/20 p-1 w-20 rounded text-center">
+                    <span class="text-sm">Display Gyroscope (Dash)</span>
+                    <label class="relative inline-flex items-center cursor-pointer">
+                      <input type="checkbox" id="setting-gyro" onchange="toggleGyro(this.checked)" class="sr-only peer" checked>
+                      <div class="w-11 h-6 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-orange-600"></div>
+                    </label>
                 </div>
             </section>
 
-            <button onclick="downloadSessionData()" class="w-full bg-blue-600 py-4 rounded-xl font-bold shadow-lg">EXPORT CURRENT SESSION (.CSV)</button>
+            <button onclick="downloadSessionData()" class="w-full bg-blue-600 py-4 rounded-xl font-bold shadow-lg mt-8">EXPORT CURRENT SESSION (.CSV)</button>
         </div>
     </main>
 
@@ -224,51 +233,72 @@
     <script>
         // State Management
         const state = {
-            rpm: 0,
-            speed: 0,
-            altitude: 0,
+            speedMetric: 0,
+            speedImperial: 0,
+            altitudeMetric: 0,
+            altitudeImperial: 0,
             pitch: 0,
             roll: 0,
             lat: 0,
             lon: 0,
+            lastPos: null,
+            totalDistanceMeters: 0,
             isRecording: false,
-            unit: 'metric',
-            redline: 9500,
+            unit: 'imperial', 
+            showGyro: true,
             sessionData: [],
-            audioContext: null,
-            analyser: null,
-            calibrations: [],
             activeView: 'dashboard',
-            map: null,
-            marker: null,
-            polyline: null,
+            mainMap: null,
+            mainMarker: null,
+            mainPolyline: null,
+            miniMap: null,
+            miniMarker: null,
             autoCenter: true
         };
 
         // UI Elements
-        const rpmText = document.getElementById('rpm-text');
-        const rpmProgress = document.getElementById('rpm-progress');
         const speedText = document.getElementById('speed-text');
+        const speedProgress = document.getElementById('speed-progress');
         const bikeIcon = document.getElementById('bike-icon');
         const recordingIndicator = document.getElementById('recording-indicator');
 
         function initApp() {
             document.getElementById('overlay').style.display = 'none';
             
-            initAudio();
             initLeaflet();
+            
+            // Set default settings
+            toggleUnits(state.unit);
+            toggleGyro(state.showGyro);
 
             // Start GPS
             if ("geolocation" in navigator) {
                 navigator.geolocation.watchPosition(
                     pos => {
-                        state.lat = pos.coords.latitude;
-                        state.lon = pos.coords.longitude;
-                        const factor = state.unit === 'metric' ? 3.6 : 2.23694;
-                        state.speed = Math.max(0, (pos.coords.speed || 0) * factor);
-                        state.altitude = pos.coords.altitude || 0;
+                        const lat = pos.coords.latitude;
+                        const lon = pos.coords.longitude;
+                        
+                        // Calculate Distance Run (Haversine)
+                        if (state.lastPos) {
+                            const dist = calculateDistance(state.lastPos.lat, state.lastPos.lon, lat, lon);
+                            state.totalDistanceMeters += dist;
+                        }
+                        state.lastPos = { lat, lon };
+                        state.lat = lat;
+                        state.lon = lon;
+
+                        // Speeds & Altitude conversions
+                        const speedMs = pos.coords.speed || 0;
+                        state.speedMetric = Math.max(0, speedMs * 3.6);
+                        state.speedImperial = Math.max(0, speedMs * 2.23694);
+                        
+                        state.altitudeMetric = pos.coords.altitude || 0;
+                        state.altitudeImperial = (pos.coords.altitude || 0) * 3.28084;
+
                         updateGPSUI();
                         updateMapMarker();
+                        
+                        if (state.isRecording) recordDataPoint();
                     },
                     err => console.error(err),
                     { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
@@ -299,53 +329,70 @@
             requestAnimationFrame(updateUI);
         }
 
-        function initLeaflet() {
-            // Esri Satellite Layer
-            const esriSatellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-                attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EBP, and the GIS User Community'
-            });
+        // Haversine formula
+        function calculateDistance(lat1, lon1, lat2, lon2) {
+            const R = 6371e3;
+            const p1 = lat1 * Math.PI/180;
+            const p2 = lat2 * Math.PI/180;
+            const dp = (lat2-lat1) * Math.PI/180;
+            const dl = (lon2-lon1) * Math.PI/180;
+            const a = Math.sin(dp/2) * Math.sin(dp/2) + Math.cos(p1) * Math.cos(p2) * Math.sin(dl/2) * Math.sin(dl/2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+            return R * c; 
+        }
 
-            state.map = L.map('map-container', {
-                layers: [esriSatellite],
+        function initLeaflet() {
+            const esriSatellite = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+            const attr = 'Tiles &copy; Esri';
+
+            // Large Map Init
+            state.mainMap = L.map('map-container', {
                 center: [0, 0],
                 zoom: 16,
-                zoomControl: false // Manual zoom for mobile friendliness
+                zoomControl: false 
             });
+            L.tileLayer(esriSatellite, { attribution: attr }).addTo(state.mainMap);
+            L.control.zoom({ position: 'bottomleft' }).addTo(state.mainMap);
 
-            L.control.zoom({ position: 'bottomleft' }).addTo(state.map);
+            state.mainMarker = L.circleMarker([0, 0], {
+                radius: 8, fillColor: "#ff3b30", color: "#fff", weight: 2, opacity: 1, fillOpacity: 0.8
+            }).addTo(state.mainMap);
 
-            state.marker = L.circleMarker([0, 0], {
-                radius: 8,
-                fillColor: "#ff3b30",
-                color: "#fff",
-                weight: 2,
-                opacity: 1,
-                fillOpacity: 0.8
-            }).addTo(state.map);
+            state.mainPolyline = L.polyline([], {
+                color: '#ff9500', weight: 4, opacity: 0.7
+            }).addTo(state.mainMap);
 
-            state.polyline = L.polyline([], {
-                color: '#ff9500',
-                weight: 4,
-                opacity: 0.7
-            }).addTo(state.map);
+            state.mainMap.on('movestart', () => { state.autoCenter = false; });
 
-            // Disable auto-center if user pans manually
-            state.map.on('movestart', () => {
-                // If the user drags, we stop auto-centering
-                // Note: we check if the movement was triggered by code or user in real apps
-                // but here we just toggle it off if the map moves
+            // Dashboard Mini Map Init
+            state.miniMap = L.map('mini-map-container', {
+                center: [0, 0],
+                zoom: 16,
+                zoomControl: false,
+                dragging: false,
+                touchZoom: false,
+                scrollWheelZoom: false,
+                doubleClickZoom: false,
+                attributionControl: false
             });
+            L.tileLayer(esriSatellite).addTo(state.miniMap);
+            
+            state.miniMarker = L.circleMarker([0, 0], {
+                radius: 6, fillColor: "#ff3b30", color: "#fff", weight: 2, opacity: 1, fillOpacity: 0.9
+            }).addTo(state.miniMap);
         }
 
         function updateMapMarker() {
-            if (!state.map || state.lat === 0) return;
+            if (!state.mainMap || state.lat === 0) return;
             
             const pos = [state.lat, state.lon];
-            state.marker.setLatLng(pos);
-            state.polyline.addLatLng(pos);
+            state.mainMarker.setLatLng(pos);
+            state.mainPolyline.addLatLng(pos);
+            state.miniMarker.setLatLng(pos);
+            state.miniMap.setView(pos); // Always auto-center mini map
 
             if (state.autoCenter) {
-                state.map.setView(pos);
+                state.mainMap.setView(pos);
             }
 
             document.getElementById('map-lat').innerText = state.lat.toFixed(5);
@@ -355,98 +402,25 @@
         function recenterMap() {
             state.autoCenter = true;
             if (state.lat !== 0) {
-                state.map.setView([state.lat, state.lon], 17);
+                state.mainMap.setView([state.lat, state.lon], 17);
             }
         }
 
-        function initAudio() {
-            try {
-                window.AudioContext = window.AudioContext || window.webkitAudioContext;
-                state.audioContext = new AudioContext();
-                state.analyser = state.audioContext.createAnalyser();
-                state.analyser.fftSize = 2048;
-
-                navigator.mediaDevices.getUserMedia({ audio: true })
-                    .then(stream => {
-                        const source = state.audioContext.createMediaStreamSource(stream);
-                        source.connect(state.analyser);
-                        processAudio();
-                    })
-                    .catch(err => console.error("Mic access denied", err));
-            } catch (e) {
-                console.error("Web Audio not supported", e);
-            }
+        function toggleUnits(val) {
+            state.unit = val;
+            document.getElementById('unit-text').innerText = val === 'metric' ? 'KM/H' : 'MPH';
+            document.getElementById('map-alt-unit').innerText = val === 'metric' ? 'M' : 'FT';
+            document.getElementById('map-dist-unit').innerText = val === 'metric' ? 'KM' : 'MI';
         }
 
-        function processAudio() {
-            if (!state.analyser) return;
-            const bufferLength = state.analyser.frequencyBinCount;
-            const dataArray = new Uint8Array(bufferLength);
-            
-            const findRPM = () => {
-                state.analyser.getByteFrequencyData(dataArray);
-                
-                let maxVal = -1;
-                let maxIdx = -1;
-                for(let i = 2; i < 100; i++) {
-                    if(dataArray[i] > maxVal) {
-                        maxVal = dataArray[i];
-                        maxIdx = i;
-                    }
-                }
-
-                const hz = maxIdx * (state.audioContext.sampleRate / state.analyser.fftSize);
-                
-                if (state.calibrations.length > 0) {
-                   const closest = state.calibrations.reduce((prev, curr) => 
-                       Math.abs(curr.freq - hz) < Math.abs(prev.freq - hz) ? curr : prev
-                   );
-                   const estimated = (hz / closest.freq) * closest.rpm;
-                   state.rpm = Math.max(0, Math.min(state.redline, estimated));
-                } else {
-                    state.rpm = Math.min(state.redline, hz * 120); 
-                }
-
-                if (state.isRecording) {
-                    recordDataPoint();
-                }
-
-                setTimeout(findRPM, 100);
-            };
-            findRPM();
+        function toggleGyro(val) {
+            state.showGyro = val;
+            document.getElementById('gyro-container').style.display = val ? 'flex' : 'none';
         }
 
         function handleOrientation(event) {
             state.pitch = event.beta || 0;
             state.roll = event.gamma || 0;
-        }
-
-        function performCalibration(e) {
-            const inputRpm = parseFloat(document.getElementById('calib-rpm').value);
-            if (!inputRpm || !state.analyser) return;
-
-            const bufferLength = state.analyser.frequencyBinCount;
-            const dataArray = new Uint8Array(bufferLength);
-            state.analyser.getByteFrequencyData(dataArray);
-
-            let maxVal = -1;
-            let maxIdx = -1;
-            for(let i = 2; i < 150; i++) {
-                if(dataArray[i] > maxVal) {
-                    maxVal = dataArray[i];
-                    maxIdx = i;
-                }
-            }
-            const hz = maxIdx * (state.audioContext.sampleRate / state.analyser.fftSize);
-            state.calibrations.push({ freq: hz, rpm: inputRpm });
-            
-            const btn = e.target;
-            btn.innerText = "SAVED!";
-            btn.classList.replace('bg-orange-600', 'bg-green-600');
-            setTimeout(() => {
-                btn.innerText = "CALIBRATE";
-                btn.classList.replace('bg-green-600', 'bg-orange-600');
-            }, 2000);
         }
 
         function showView(viewId) {
@@ -461,20 +435,41 @@
             document.getElementById(`tab-${viewId}`).classList.remove('opacity-50');
             state.activeView = viewId;
 
-            if (viewId === 'map' && state.map) {
-                setTimeout(() => state.map.invalidateSize(), 100);
+            // Fix map sizing issues if initialized when container is display:none
+            if (viewId === 'map' && state.mainMap) {
+                setTimeout(() => state.mainMap.invalidateSize(), 100);
+            }
+            if (viewId === 'dashboard' && state.miniMap) {
+                setTimeout(() => state.miniMap.invalidateSize(), 100);
             }
         }
 
         function updateUI() {
-            const rpmScale = state.rpm / state.redline;
-            const dashMax = 400; 
-            const offset = dashMax - (rpmScale * dashMax);
-            rpmProgress.setAttribute('stroke-dasharray', `${dashMax - offset} 565`);
-            rpmText.innerText = (state.rpm / 1000).toFixed(1);
+            // Analog gauge speed scaling
+            const isMetric = state.unit === 'metric';
+            const displaySpeed = isMetric ? state.speedMetric : state.speedImperial;
             
-            speedText.innerText = Math.round(state.speed);
-            bikeIcon.style.transform = `rotate(${state.roll}deg) translateY(${state.pitch * 0.5}px)`;
+            // Gauge max based on imperial requirement: 70mph max, 50mph redline
+            // Equivalent metric mapping: 112.65 km/h max, 80.47 km/h redline
+            const gaugeMaxSpeed = isMetric ? 112.65 : 70; 
+            
+            const speedRatio = Math.min(1, displaySpeed / gaugeMaxSpeed);
+            const arcLength = 251.32; 
+            const offset = arcLength - (speedRatio * arcLength);
+            
+            speedProgress.setAttribute('stroke-dashoffset', offset);
+            speedText.innerText = Math.round(displaySpeed);
+            
+            if (state.showGyro) {
+                bikeIcon.style.transform = `rotate(${state.roll}deg) translateY(${state.pitch * 0.4}px)`;
+            }
+
+            // Map HUD Updates
+            const altDisplay = isMetric ? state.altitudeMetric : state.altitudeImperial;
+            document.getElementById('map-alt').innerText = Math.round(altDisplay);
+
+            const distDisplay = isMetric ? (state.totalDistanceMeters / 1000) : (state.totalDistanceMeters * 0.000621371);
+            document.getElementById('map-dist').innerText = distDisplay.toFixed(2);
 
             requestAnimationFrame(updateUI);
         }
@@ -504,11 +499,11 @@
                 time: new Date().toISOString(),
                 lat: state.lat,
                 lon: state.lon,
-                speed: state.speed,
-                rpm: state.rpm,
+                speed: state.unit === 'metric' ? state.speedMetric : state.speedImperial,
                 pitch: state.pitch,
                 roll: state.roll,
-                altitude: state.altitude
+                altitude: state.unit === 'metric' ? state.altitudeMetric : state.altitudeImperial,
+                distance: state.unit === 'metric' ? (state.totalDistanceMeters / 1000) : (state.totalDistanceMeters * 0.000621371)
             });
         }
 
